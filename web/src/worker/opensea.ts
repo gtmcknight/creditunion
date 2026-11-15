@@ -112,6 +112,14 @@ export async function best(key: string, slug: string, credits: Address, id: numb
   return l && l.id === String(id) ? { price: l.price, seller: l.seller, hash: l.hash, protocol: l.protocol } : null;
 }
 
+/// The slug OpenSea files a contract's collection under now. OpenSea renames them (Bars went bars-332744069 →
+/// balancebars → bars in its first four days), and an old slug 404s.
+export async function slugOf(key: string, contract: Address): Promise<string> {
+  const r = await os(key, `/chain/ethereum/contract/${contract}`);
+  if (typeof r.collection !== 'string' || !r.collection) throw new Error('OpenSea has no collection for that contract.');
+  return r.collection;
+}
+
 /// One page of OpenSea's listings of the collection, cheapest first, as fillable listings (the checks `scan` makes
 /// before a fill are left to the quote). `next`: OpenSea's cursor for the page after, empty at the end.
 /// `trait`: only Credits with it, as OpenSea names it ({ traitType: 'Eights', value: 'Three' }).

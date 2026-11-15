@@ -1341,7 +1341,15 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): 
     try {
       // How many Bars are live (minted, not melted) whether or not OpenSea is set up; the listings need it.
       const holds = await barHoldings(client(env) as never, cfg.edition, BigInt(cfg.fromBlock));
-      const items = env.OPENSEA_API_KEY && env.BARS_SLUG ? await barsForSale(env.OPENSEA_API_KEY, env.BARS_SLUG, cfg.edition, holds) : [];
+      let items: Awaited<ReturnType<typeof barsForSale>> = [];
+      if (env.OPENSEA_API_KEY && env.BARS_SLUG) {
+        // OpenSea failing leaves the count (the side panel's Bars row) and no `items` (/bars says the error). Not cached.
+        try {
+          items = await barsForSale(env.OPENSEA_API_KEY, env.BARS_SLUG, cfg.edition, holds);
+        } catch (e) {
+          return Response.json({ live: holds.size, error: safeError(e) });
+        }
+      }
       const res = Response.json({ items, live: holds.size, at: Date.now() }, { headers: { 'cache-control': 'public, max-age=60' } });
       ctx.waitUntil(caches.default.put(key, res.clone()));
       return res;

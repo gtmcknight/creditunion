@@ -100,7 +100,7 @@ export async function barsPage(app: HTMLElement) {
   };
   const draw = () => {
     if (!all.length) {
-      grid.innerHTML = `<p class="muted">None for sale right now. <a href="https://opensea.io/collection/balancebars" target="_blank" rel="noopener">OpenSea</a></p>`;
+      grid.innerHTML = `<p class="muted">None for sale right now. <a href="https://opensea.io/assets/ethereum/${bars.edition}" target="_blank" rel="noopener">OpenSea</a></p>`;
       return;
     }
     grid.innerHTML = sorted(all, order).map(tile).join('');

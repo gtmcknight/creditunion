@@ -1,7 +1,7 @@
 /// The Bars for sale: OpenSea's listings of the Bars edition, each with the $BALANCE inside it: what its vault holds now
 /// (the edition's Minted logs name each Bar's vault, and a melted Bar is gone, so it is never listed as holding anything).
 import { erc20Abi, parseAbi, parseAbiItem, type Address, type PublicClient } from 'viem';
-import { bestPage, type Listing } from './opensea';
+import { bestPage, slugOf, type Listing } from './opensea';
 
 const MINTED = parseAbiItem('event Minted(uint256 indexed id, address indexed to, address vault, uint256 amount)');
 const MELTED = parseAbiItem('event Melted(uint256 indexed id, address indexed owner, uint256 amount)');
@@ -30,16 +30,31 @@ export async function barHoldings(c: PublicClient, edition: Address, fromBlock: 
   return out;
 }
 
-/// Listed Bars, cheapest first, up to two pages, each with what it holds (`holds`, from barHoldings). One the logs
-/// don't know is left out.
+/// The slug OpenSea files the edition under, once the configured one has 404'd (kept while this isolate lives).
+let renamed: string | null = null;
+
+/// Listed Bars, cheapest first, each with what it holds (`holds`, from barHoldings). One the logs don't know is left
+/// out. Every page up to 1,000 listings: sellers list one Bar at several prices, so two pages (200) showed 115 of 141.
+/// A 404 means OpenSea renamed the collection: it's looked up again by the edition's address.
 export async function barsForSale(key: string, slug: string, edition: Address, holds: Map<string, bigint>): Promise<BarForSale[]> {
-  const out: Listing[] = [];
-  let next = '';
-  for (let i = 0; i < 2; i++) {
-    const pg = await bestPage(key, slug, edition, next);
-    for (const l of pg.items) if (!out.some((x) => x.id === l.id)) out.push(l);
-    if (!pg.next) break;
-    next = pg.next;
+  const read = async (s: string) => {
+    const out: Listing[] = [];
+    let next = '';
+    for (let i = 0; i < 10; i++) {
+      const pg = await bestPage(key, s, edition, next);
+      for (const l of pg.items) if (!out.some((x) => x.id === l.id)) out.push(l);
+      if (!pg.next) break;
+      next = pg.next;
+    }
+    return out;
+  };
+  let out: Listing[];
+  try {
+    out = await read(renamed ?? slug);
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+    renamed = await slugOf(key, edition);
+    out = await read(renamed);
   }
   return out.filter((l) => holds.has(l.id)).map((l) => ({ ...l, holds: holds.get(l.id)!.toString() }));
 }
