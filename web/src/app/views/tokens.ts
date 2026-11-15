@@ -571,7 +571,7 @@ export async function tokensPage(app: HTMLElement, rerun: () => void, where: 'ho
   let barsListed: { id: string; price: string; hash: string; protocol: string; holds: string }[] = [];
   /// The window, the router's fee, the number the next mint takes (null if the edition doesn't say) and how many are live.
   /// `step`: Bar #n holds n × step, so the next Bar holds `price`. Melting opens when minting closes (`meltOpen`).
-  const bw = { open: false, start: 0, pub: 0, end: 0, fee: 100n, read: false, next: null as bigint | null, live: 0, step: 0n, price: 0n, meltOpen: false };
+  const bw = { open: false, start: 0, pub: 0, end: 0, fee: 100n, read: false, next: null as bigint | null, live: 0, held: 0n, step: 0n, price: 0n, meltOpen: false };
   const dayOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   /// When melting opens, as "Nov 5".
   const meltsFrom = () => dayOf(bw.end);
@@ -608,7 +608,7 @@ export async function tokensPage(app: HTMLElement, rerun: () => void, where: 'ho
     const json = <T,>(path: string, empty: T) => fetch(path).then((r) => (r.ok ? (r.json() as Promise<T>) : empty)).catch(() => empty);
     const [mine, listed, open, start, end, fee, minted, step, meltOpen, pubAt] = await Promise.all([
       account ? json<{ items?: { id: string; holds: string }[] }>(`/market/bars/owned/${account}.json`, {}) : Promise.resolve({ items: [] }),
-      json<{ items?: typeof barsListed; live?: number }>('/market/bars.json', {}),
+      json<{ items?: typeof barsListed; live?: number; held?: string }>('/market/bars.json', {}),
       (pub.readContract({ address: b.edition, abi: BARS_ABI, functionName: 'isOpen' }) as Promise<boolean>).catch(() => false),
       (pub.readContract({ address: b.edition, abi: BARS_ABI, functionName: 'mintStart' }) as Promise<bigint>).then(Number).catch(() => 0),
       (pub.readContract({ address: b.edition, abi: BARS_ABI, functionName: 'mintEnd' }) as Promise<bigint>).then(Number).catch(() => 0),
@@ -623,7 +623,7 @@ export async function tokensPage(app: HTMLElement, rerun: () => void, where: 'ho
     myBars = (mine.items ?? []).map((x) => ({ id: BigInt(x.id), holds: BigInt(x.holds) }));
     barsListed = listed.items ?? [];
     // An edition that doesn't say when it starts: its window is 8 days, so that long before its end.
-    Object.assign(bw, { open, start: (start || Math.max(0, end - 8 * 86_400)) * 1000, end: end * 1000, pub: pubAt * 1000, fee, read: true, next: minted === null ? null : minted + 1n, live: listed.live ?? 0, step, price, meltOpen });
+    Object.assign(bw, { open, start: (start || Math.max(0, end - 8 * 86_400)) * 1000, end: end * 1000, pub: pubAt * 1000, fee, read: true, next: minted === null ? null : minted + 1n, live: listed.live ?? 0, held: BigInt(listed.held ?? '0'), step, price, meltOpen });
     if (app.querySelector('.tk-form') && viewNow() === 'buy') paint();
     void fillCosts();
     for (const id of [...barPicks]) if (!myBars.some((x) => String(x.id) === id)) barPicks.delete(id);
@@ -1285,11 +1285,13 @@ export async function tokensPage(app: HTMLElement, rerun: () => void, where: 'ho
     const count = (v: number | undefined) => (v == null ? '' : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v.toLocaleString('en-US'));
     // A Bar holds $BALANCE one for one, so its price per 1,000 inside reads beside the rest (the cheapest listed).
     const barCost = barsListed.reduce((a, x) => Math.min(a, (Number(BigInt(x.price)) / 1e18) * (1e21 / Number(BigInt(x.holds)))), Infinity);
+    // Bars are made of $BALANCE: what's inside them is a part of its own (Jack's "Locked in artworks"), out of $BALANCE's.
+    const inBars = config.bars && bw.live ? Number(bw.held / 10n ** 18n) : 0;
     const rows: [string, Asset, string, number, number][] = [
       ['Credits', 'credit', count(sup?.creditsLeft), sup?.credits ?? 0, cred],
       ['Statements', 'statement', count(sup?.standing), sup?.statements ?? 0, st === Infinity ? 0 : st],
-      [TOKEN, 'balance', count(sup?.balance), sup?.balance ?? 0, (bp?.price?.eth ?? 0) * 1000],
-      ...(config.bars && bw.live ? ([['Bars', 'bar', count(bw.live), 0, barCost === Infinity ? 0 : barCost]] as [string, Asset, string, number, number][]) : []),
+      [TOKEN, 'balance', count(sup ? sup.balance - inBars : undefined), (sup?.balance ?? 0) - inBars, (bp?.price?.eth ?? 0) * 1000],
+      ...(config.bars && bw.live ? ([['Bars', 'bar', count(bw.live), inBars, barCost === Infinity ? 0 : barCost]] as [string, Asset, string, number, number][]) : []),
     ];
     // Credits by #17 (the footer's), whose ink fills its grid, so the icon sits centered whoever's looking.
     // Art converts into $BALANCE and not back, so $BALANCE is the floor: each kind of art's price says its premium over
@@ -1300,11 +1302,13 @@ export async function tokensPage(app: HTMLElement, rerun: () => void, where: 'ho
       const d = Math.round((v / floor - 1) * 100);
       return `<span class="cost-tag${d < 0 ? ' under' : ''}">${d < 0 ? `${d}%` : `+${d}%`} vs ${TOKEN}</span>`;
     };
-    // The bar of where all rating sits, titled, each part's icon above where it starts and its share inside it, then the
-    // table that says the rest.
-    const parts = rows.slice(0, 3).map(([n, a, , part]) => ({ n, a, pc: sup?.total ? (part / sup.total) * 100 : 0 })); // Bars hold $BALANCE: not a part of their own
+    // The bar of where all rating sits, titled, each part's icon above where it starts and its share inside it (on hover
+    // when the part is too thin for it), then the table that says the rest. A thin last part (Bars) ends its icon with
+    // the bar.
+    const parts = rows.filter(([, a, , part]) => a !== 'bar' || part > 0).map(([n, a, , part]) => ({ n, a, pc: sup?.total ? (part / sup.total) * 100 : 0 }));
+    const cls: Partial<Record<Asset, string>> = { credit: 'sp-c', statement: 'sp-s', balance: 'sp-b', bar: 'sp-r' };
     const bar = sup?.total
-      ? `<p class="sp-head">Total supply <span class="num">${(sup.total / 1e6).toFixed(2)}M</span></p><div class="sp-marks" aria-hidden="true">${parts.map((x) => `<span style="flex:${x.pc.toFixed(3)}">${x.a === 'credit' ? `<span class="tk-aicon sq"><img src="${art(17n)}" alt=""></span>` : assetIcon(x.a)}</span>`).join('')}</div><div class="sp-bar" role="img" aria-label="${parts.map((x) => `${x.n} ${x.pc.toFixed(1)}%`).join(', ')}">${parts.map((x, i) => `<span class="${['sp-c', 'sp-s', 'sp-b'][i]}" style="flex:${x.pc.toFixed(3)}"><span class="num">${x.pc.toFixed(1)}%</span></span>`).join('')}</div>`
+      ? `<p class="sp-head">Total supply <span class="num">${(sup.total / 1e6).toFixed(2)}M</span></p><div class="sp-marks" aria-hidden="true">${parts.map((x, i) => `<span${i === parts.length - 1 && x.pc < 7 ? ' class="end"' : ''} style="flex:${x.pc.toFixed(3)}">${x.a === 'credit' ? `<span class="tk-aicon sq"><img src="${art(17n)}" alt=""></span>` : assetIcon(x.a)}</span>`).join('')}</div><div class="sp-bar" role="img" aria-label="${parts.map((x) => `${x.n} ${x.pc.toFixed(1)}%`).join(', ')}">${parts.map((x) => `<span class="${cls[x.a]}" style="flex:${x.pc.toFixed(3)}" title="${x.n} ${x.pc.toFixed(1)}%">${x.pc >= 6 ? `<span class="num">${x.pc.toFixed(1)}%</span>` : ''}</span>`).join('')}</div>`
       : '';
     host.innerHTML = `${bar}<div class="cost-row cost-headrow"><span></span><span>How many</span><span>1,000 rating</span></div>${rows
       .map(

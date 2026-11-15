@@ -10191,7 +10191,7 @@ dialog.how .how-tile img.st { height: 84%; }
 .sp-bar span { min-width: 2px; border-radius: 2px; }
 .sp-c { background: var(--faint); }
 .sp-s { background: var(--muted); }
-.sp-b { background: var(--fg); }
+.sp-b, .sp-r { background: var(--fg); }
 .sp-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); }
 .sp-key > span { display: inline-flex; align-items: center; gap: 6px; }
 .sp-key i { width: 8px; height: 8px; border-radius: 2px; }
@@ -10202,7 +10202,8 @@ dialog.how .how-tile img.st { height: 84%; }
 #tk-costs .sp-bar { height: 20px; margin: 8px 0 16px; }
 #tk-costs .sp-head { margin: 0 0 10px; }
 .sp-marks { display: flex; gap: 2px; }
-.sp-marks > span { display: flex; align-items: center; height: 20px; min-width: 20px; }
+.sp-marks > span { display: flex; align-items: center; height: 20px; min-width: 0; }
+.sp-marks > .end { justify-content: flex-end; }
 .sp-marks .tk-aicon { width: 20px; height: 20px; border-radius: 4px; }
 .sp-marks .tk-aicon.sq img { scale: 1.35; }
 .sp-marks .tk-aicon.tall { width: 20px; margin: 0; }
@@ -10211,7 +10212,7 @@ dialog.how .how-tile img.st { height: 84%; }
 #tk-costs .sp-bar > span { display: flex; align-items: center; min-width: 0; overflow: hidden; border-radius: 4px; }
 #tk-costs .sp-bar .num { padding: 0 5px; font-size: 11px; font-weight: 500; white-space: nowrap; }
 #tk-costs .sp-c .num { color: var(--fg); }
-#tk-costs :is(.sp-s, .sp-b) .num { color: var(--bg); }
+#tk-costs :is(.sp-s, .sp-b, .sp-r) .num { color: var(--bg); }
 #tk-costs .sp-s { justify-content: center; }
 #tk-costs .sp-s .num { padding: 0; letter-spacing: -0.02em; } /* the narrow one: its figure centred, no inset */
 .cost-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-size: 15px; color: var(--muted); text-align: left; cursor: pointer; }
