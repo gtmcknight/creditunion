@@ -54,7 +54,9 @@
     "BAR_BUYER": "0xd49A3720bcd150E249414fB03E14eA5D4E007384",
     "BARS_FROM_BLOCK": "26392068",
     "BARS_SLUG": "bars",
-    "BARS_PUBLIC_AT": "1794672000"
+    "BARS_PUBLIC_AT": "1794672000",
+    // Maintenance mode: the market book's 10-second loop (OpenSea feed + chain reads) stops at its next alarm.
+    "MARKET_LOOP": "off"
   },
   // creditunion.party, eighty.fun and eighty.rhps.fun are old names kept so their links still work. A fork puts its own domain here.
   "routes": [
@@ -69,8 +71,9 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BuyLocks"] }, { "tag": "v2", "new_sqlite_classes": ["MarketBook"] }, { "tag": "v3", "new_sqlite_classes": ["ChainBook"] }],
   "kv_namespaces": [{ "binding": "PLANS", "id": "87dc2ecb2eca465b84947eb80d2a402f" }],
   "observability": { "enabled": true },
-  // Every minute: the market book (market.ts); every 5th, the keeper (keeper.ts), once `wrangler secret put KEEPER_KEY`.
-  "triggers": { "crons": ["* * * * *"] },
+  // Maintenance mode since 2026-12 (Credit Union wound down): no cron, so no market book, price record or keeper.
+  // Was: every minute the market book (market.ts); every 5th, the keeper (keeper.ts). Restore with ["* * * * *"].
+  "triggers": { "crons": [] },
   // Per-IP rate limits (Workers Rate Limiting API). Keys are cf-connecting-ip. RL_RPC counts JSON-RPC calls, not requests;
   // RL_FILL counts the listings /opensea/buyquote prices (two 40-Credit buys a minute).
   "unsafe": {
